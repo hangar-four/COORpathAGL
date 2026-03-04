@@ -83,6 +83,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--dem", help="DEM GeoTIFF path")
     parser.add_argument("--geoid", help="Geoid grid path (.tif preferred)")
     parser.add_argument(
+        "--dem-elev-unit",
+        choices=("m", "ft"),
+        default="m",
+        help="DEM elevation units: m (meters, default) or ft (feet)",
+    )
+    parser.add_argument(
         "--geoid-constant-ft",
         type=float,
         help="Constant geoid separation in feet for all rows (fallback when no geoid grid is available)",
@@ -252,6 +258,7 @@ def enrich_dataframe(
     df: pd.DataFrame,
     dem_dataset: rasterio.DatasetReader,
     geoid_dataset: rasterio.DatasetReader | None,
+    dem_elev_unit: str = "m",
     geoid_constant_ft: float | None = None,
     avg_mode: str = "window",
     window_size: int = 3,
@@ -263,6 +270,7 @@ def enrich_dataframe(
     original_columns = list(df.columns)
     out = df.copy()
     n_rows = len(out)
+    dem_to_ft = FT_PER_M if dem_elev_unit == "m" else 1.0
 
     terrain_mean = np.full(n_rows, np.nan, dtype=float)
     terrain_min = np.full(n_rows, np.nan, dtype=float)
@@ -304,9 +312,9 @@ def enrich_dataframe(
             terrain_status[row_idx] = sample.status
             terrain_samples[row_idx] = sample.samples_n
             if sample.mean is not None:
-                terrain_mean[row_idx] = sample.mean
-                terrain_min[row_idx] = sample.minimum
-                terrain_max[row_idx] = sample.maximum
+                terrain_mean[row_idx] = sample.mean * dem_to_ft
+                terrain_min[row_idx] = sample.minimum * dem_to_ft
+                terrain_max[row_idx] = sample.maximum * dem_to_ft
             if progress_every and loop_idx % progress_every == 0:
                 print(f"[terrain] processed {loop_idx}/{valid_indices.size}", file=sys.stderr)
 
@@ -358,6 +366,7 @@ def process_file(
     input_path: str,
     output_path: str,
     dem_path: str,
+    dem_elev_unit: str,
     geoid_path: str | None,
     geoid_constant_ft: float | None,
     avg_mode: str,
@@ -398,6 +407,7 @@ def process_file(
                 df=df,
                 dem_dataset=dem_ds,
                 geoid_dataset=geoid_ds_open,
+                dem_elev_unit=dem_elev_unit,
                 geoid_constant_ft=geoid_constant_ft,
                 avg_mode=avg_mode,
                 window_size=window_size,
@@ -434,6 +444,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             input_path=args.input,
             output_path=args.output,
             dem_path=args.dem,
+            dem_elev_unit=args.dem_elev_unit,
             geoid_path=args.geoid,
             geoid_constant_ft=args.geoid_constant_ft,
             avg_mode=args.avg_mode,

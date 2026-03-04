@@ -48,6 +48,7 @@ Required:
 - `--dem dem.tif`
 
 Optional:
+- `--dem-elev-unit m|ft` (default `m`)
 - `--geoid geoid_grid`
 - `--geoid-constant-ft 77.1` (constant separation fallback when no geoid grid file is available)
 - `--avg-mode point|window` (default `window`)
@@ -83,6 +84,7 @@ NODATA handling:
 
 If your geoid file cannot be read by `rasterio`, convert it to GeoTIFF first.
 For quick local workflows in a small area, you can use `--geoid-constant-ft` as an approximation.
+Set `--dem-elev-unit ft` if your DEM values are already feet; otherwise keep the default `m`.
 
 ## Tests
 

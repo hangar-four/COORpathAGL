@@ -160,3 +160,59 @@ def test_constant_geoid_fallback(tmp_path):
     assert out.loc[0, "geoid_sep_m"] == pytest.approx(77.1 / FT_PER_M, rel=1e-9)
     assert out.loc[0, "geo_msl_ft"] == pytest.approx(6000.0 - 77.1, rel=1e-9)
     assert "geoid grid missing" not in str(out.loc[0, "notes"])
+
+
+def test_dem_unit_conversion_to_feet(tmp_path):
+    dem = np.array(
+        [
+            [10, 20, 30],
+            [40, 50, 60],
+            [70, 80, 90],
+        ],
+        dtype=np.float32,
+    )
+    dem_path = tmp_path / "dem.tif"
+    _write_raster(dem_path, dem)
+    lat_ok, lon_ok = _center_lat_lon(1, 1)
+
+    df = pd.DataFrame(
+        [
+            {
+                "Time": "07:10.0",
+                "Latitude": lat_ok,
+                "Longitude": lon_ok,
+                "GeoAltitude": 6000.0,
+                "PressureAlt": 6000.0,
+                "altimeter inhg": 29.92,
+            }
+        ]
+    )
+
+    with rasterio.open(dem_path) as dem_ds:
+        out_m = enrich_dataframe(
+            df=df,
+            dem_dataset=dem_ds,
+            geoid_dataset=None,
+            dem_elev_unit="m",
+            geoid_constant_ft=77.1,
+            avg_mode="window",
+            window_size=1,
+            allow_no_geoid=False,
+            progress_every=0,
+        )
+
+    with rasterio.open(dem_path) as dem_ds:
+        out_ft = enrich_dataframe(
+            df=df,
+            dem_dataset=dem_ds,
+            geoid_dataset=None,
+            dem_elev_unit="ft",
+            geoid_constant_ft=77.1,
+            avg_mode="window",
+            window_size=1,
+            allow_no_geoid=False,
+            progress_every=0,
+        )
+
+    assert out_m.loc[0, "terrain_elev_ft_mean"] == pytest.approx(50.0 * FT_PER_M, rel=1e-9)
+    assert out_ft.loc[0, "terrain_elev_ft_mean"] == pytest.approx(50.0, rel=1e-9)
