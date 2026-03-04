@@ -116,3 +116,47 @@ def test_basic_processing_behaviors(tmp_path):
     # pressure correction formula
     expected_press_msl = 4500.0 + (29.42 - 29.92) * 1000.0
     assert out.loc[3, "press_msl_ft"] == pytest.approx(expected_press_msl, rel=1e-6)
+
+
+def test_constant_geoid_fallback(tmp_path):
+    dem = np.array(
+        [
+            [100, 101, 102],
+            [110, 111, 112],
+            [120, 121, 122],
+        ],
+        dtype=np.float32,
+    )
+    dem_path = tmp_path / "dem.tif"
+    _write_raster(dem_path, dem)
+
+    lat_ok, lon_ok = _center_lat_lon(1, 1)
+    df = pd.DataFrame(
+        [
+            {
+                "Time": "07:00.0",
+                "Latitude": lat_ok,
+                "Longitude": lon_ok,
+                "GeoAltitude": 6000.0,
+                "PressureAlt": 5800.0,
+                "altimeter inhg": 29.92,
+            }
+        ]
+    )
+
+    with rasterio.open(dem_path) as dem_ds:
+        out = enrich_dataframe(
+            df=df,
+            dem_dataset=dem_ds,
+            geoid_dataset=None,
+            geoid_constant_ft=77.1,
+            avg_mode="point",
+            window_size=3,
+            allow_no_geoid=False,
+            progress_every=0,
+        )
+
+    assert out.loc[0, "geoid_sep_ft"] == pytest.approx(77.1, rel=1e-9)
+    assert out.loc[0, "geoid_sep_m"] == pytest.approx(77.1 / FT_PER_M, rel=1e-9)
+    assert out.loc[0, "geo_msl_ft"] == pytest.approx(6000.0 - 77.1, rel=1e-9)
+    assert "geoid grid missing" not in str(out.loc[0, "notes"])

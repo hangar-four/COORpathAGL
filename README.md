@@ -49,6 +49,7 @@ Required:
 
 Optional:
 - `--geoid geoid_grid`
+- `--geoid-constant-ft 77.1` (constant separation fallback when no geoid grid file is available)
 - `--avg-mode point|window` (default `window`)
 - `--window-size 3` (default `3`)
 - `--kml out.kml`
@@ -61,7 +62,7 @@ Exit codes:
 - `0` success
 - `2` CLI usage error
 - `3` DEM load error
-- `4` geoid load error (unless `--allow-no-geoid`)
+- `4` geoid load error (unless `--allow-no-geoid` or `--geoid-constant-ft` is used)
 - `5` processing error
 
 ## Terrain Averaging
@@ -81,6 +82,7 @@ NODATA handling:
 - Geoid: local grid (GeoTIFF recommended) for EGM96 or EGM2008 separation values in meters.
 
 If your geoid file cannot be read by `rasterio`, convert it to GeoTIFF first.
+For quick local workflows in a small area, you can use `--geoid-constant-ft` as an approximation.
 
 ## Tests
 

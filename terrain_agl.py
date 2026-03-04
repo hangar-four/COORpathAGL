@@ -82,6 +82,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--output", help="Output CSV path")
     parser.add_argument("--dem", help="DEM GeoTIFF path")
     parser.add_argument("--geoid", help="Geoid grid path (.tif preferred)")
+    parser.add_argument(
+        "--geoid-constant-ft",
+        type=float,
+        help="Constant geoid separation in feet for all rows (fallback when no geoid grid is available)",
+    )
     parser.add_argument("--avg-mode", choices=("point", "window"), default="window")
     parser.add_argument("--window-size", type=odd_int, default=3)
     parser.add_argument("--kml", help="Optional output KML path")
@@ -95,6 +100,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--encoding", choices=("auto", "utf-8", "latin-1"), default="auto")
     parser.add_argument("--self-test", action="store_true", help="Run quick built-in checks")
     args = parser.parse_args(argv)
+
+    if args.geoid and args.geoid_constant_ft is not None:
+        parser.error("use either --geoid or --geoid-constant-ft, not both")
 
     if not args.self_test:
         missing = [flag for flag, value in (("--input", args.input), ("--output", args.output), ("--dem", args.dem)) if not value]
@@ -244,6 +252,7 @@ def enrich_dataframe(
     df: pd.DataFrame,
     dem_dataset: rasterio.DatasetReader,
     geoid_dataset: rasterio.DatasetReader | None,
+    geoid_constant_ft: float | None = None,
     avg_mode: str = "window",
     window_size: int = 3,
     allow_no_geoid: bool = False,
@@ -313,6 +322,12 @@ def enrich_dataframe(
                     geo_msl_ft[row_idx] = geo_alt[row_idx] - geoid_sep_ft[row_idx]
                 if progress_every and loop_idx % progress_every == 0:
                     print(f"[geoid] processed {loop_idx}/{valid_indices.size}", file=sys.stderr)
+        elif geoid_constant_ft is not None:
+            geoid_constant_m = geoid_constant_ft / FT_PER_M
+            for row_idx in valid_indices:
+                geoid_sep_ft[row_idx] = geoid_constant_ft
+                geoid_sep_m[row_idx] = geoid_constant_m
+                geo_msl_ft[row_idx] = geo_alt[row_idx] - geoid_sep_ft[row_idx]
         elif allow_no_geoid:
             for row_idx in valid_indices:
                 _append_note(notes, int(row_idx), geoid_missing_note or "geoid grid missing; cannot compute")
@@ -344,6 +359,7 @@ def process_file(
     output_path: str,
     dem_path: str,
     geoid_path: str | None,
+    geoid_constant_ft: float | None,
     avg_mode: str,
     window_size: int,
     kml_path: str | None,
@@ -368,6 +384,8 @@ def process_file(
                 raise
             geoid_missing_note = "geoid grid missing; cannot compute"
             geoid_ctx = nullcontext(None)
+    elif geoid_constant_ft is not None:
+        geoid_ctx = nullcontext(None)
     elif not allow_no_geoid:
         dem_ds.close()
         raise GeoidLoadError("geoid grid is required unless --allow-no-geoid is set")
@@ -380,6 +398,7 @@ def process_file(
                 df=df,
                 dem_dataset=dem_ds,
                 geoid_dataset=geoid_ds_open,
+                geoid_constant_ft=geoid_constant_ft,
                 avg_mode=avg_mode,
                 window_size=window_size,
                 allow_no_geoid=allow_no_geoid,
@@ -416,6 +435,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             output_path=args.output,
             dem_path=args.dem,
             geoid_path=args.geoid,
+            geoid_constant_ft=args.geoid_constant_ft,
             avg_mode=args.avg_mode,
             window_size=args.window_size,
             kml_path=args.kml,
