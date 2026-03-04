@@ -1,0 +1,6 @@
+pandas
+numpy
+rasterio
+pyproj
+simplekml
+pytest
